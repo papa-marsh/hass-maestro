@@ -398,9 +398,9 @@ Common methods available on entity objects:
 ### Light
 
 ```python
-# rgb_color and temperature are required; brightness and transition have defaults
-light.bedroom.turn_on(rgb_color=(255, 200, 150), temperature=3000)
-light.bedroom.turn_on(rgb_color=(255, 200, 150), temperature=3000, brightness_percent=50)
+light.bedroom.turn_on()
+light.bedroom.turn_on(temperature=2700, brightness_percent=40)
+light.bedroom.turn_on(rgb_color=(255, 200, 150), transition_seconds=5)
 light.bedroom.turn_off()
 light.bedroom.turn_off(transition_seconds=5)
 light.bedroom.toggle()
