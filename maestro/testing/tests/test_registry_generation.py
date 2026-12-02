@@ -1,11 +1,14 @@
 """
 Tests for registry module generation: file creation, parent class preservation,
-and the split between built-in and custom domain imports.
+the split between built-in and custom domain imports, and concurrent writes.
 """
 
+from collections import defaultdict
 from collections.abc import Generator
+from contextlib import nullcontext
 from keyword import kwlist
 from pathlib import Path
+from threading import Barrier, Lock, Thread
 
 import pytest
 
@@ -14,6 +17,7 @@ from maestro.exceptions import CustomDomainsNotConfiguredError, MalformedRegistr
 from maestro.integrations._home_assistant.types import EntityData, EntityId
 from maestro.registry._registry_manager import RegistryManager
 from maestro.testing._maestro_test import MaestroTest
+from maestro.testing._mocks import MockRedisClient
 
 
 @pytest.fixture
@@ -217,3 +221,37 @@ def test_custom_parent_without_custom_domains_dir_raises(mt: MaestroTest, tmp_pa
             RegistryManager.update_existing_module(entity_data)
     finally:
         register_config(MaestroConfig(hass_url="", hass_token="", redis_host="", redis_port=0))
+
+
+class ThreadLockingRedisClient(MockRedisClient):
+    """Mock Redis client whose locks actually exclude, standing in for Redis locks"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._locks: defaultdict[str, Lock] = defaultdict(Lock)
+
+    def lock(self, key: str, **_kwargs: object) -> Lock | nullcontext:  # type:ignore[override]
+        return self._locks[key]
+
+
+def test_concurrent_upserts_keep_every_entry(
+    mt: MaestroTest, registry_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Test that entities upserted into the same module at the same moment all survive"""
+    monkeypatch.setattr(RegistryManager, "_redis_client", ThreadLockingRedisClient())
+    entity_ids = [EntityId(f"sensor.card_{i}") for i in range(20)]
+    barrier = Barrier(len(entity_ids))
+
+    def upsert(entity_id: EntityId) -> None:
+        barrier.wait()
+        RegistryManager.upsert_entity(EntityData(entity_id, "1", {"value": 1}), force=True)
+
+    threads = [Thread(target=upsert, args=(entity_id,)) for entity_id in entity_ids]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    content = (registry_dir / "sensor.py").read_text()
+    for entity_id in entity_ids:
+        assert f'("{entity_id}")' in content

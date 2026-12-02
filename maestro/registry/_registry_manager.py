@@ -1,8 +1,12 @@
 import re
+from contextlib import nullcontext
 from datetime import timedelta
 from keyword import iskeyword
 from pathlib import Path
 from typing import Any, ClassVar
+from uuid import uuid4
+
+from redis.lock import Lock
 
 from maestro._config import get_config
 from maestro.exceptions import (
@@ -65,10 +69,11 @@ class RegistryManager:
                 return
 
         try:
-            if not module_filepath.exists():
-                cls.write_new_module(entity_data)
-            else:
-                cls.update_existing_module(entity_data)
+            with cls._module_lock(entity_id.domain):
+                if not module_filepath.exists():
+                    cls.write_new_module(entity_data)
+                else:
+                    cls.update_existing_module(entity_data)
 
             cls.redis_client().set(
                 key=cache_key,
@@ -152,15 +157,10 @@ class RegistryManager:
         if not live_entity_ids:
             raise RegistryPruneError("Fetched zero entities from Home Assistant")
 
-        modules = {
-            filepath: cls._parse_module_entries(filepath.read_text())
-            for filepath in sorted(cls.registry_dir().glob("*.py"))
-            if filepath.name not in cls.non_entity_modules
-        }
         registered_ids = [
             EntityId(entry["entity_id"])
-            for module_contents in modules.values()
-            for entry in module_contents
+            for filepath in cls._entity_module_paths()
+            for entry in cls._parse_module_entries(filepath.read_text())
         ]
         stale_ids = set(registered_ids) - live_entity_ids
 
@@ -175,33 +175,9 @@ class RegistryManager:
                 f"entities ({stale_ratio:.0%}). Re-run with force=True to override."
             )
 
-        for filepath, parsed_entries in modules.items():
-            kept_entries = [e for e in parsed_entries if e["entity_id"] not in stale_ids]
-            if len(kept_entries) == len(parsed_entries):
-                continue
-
-            removed = [e["entity_id"] for e in parsed_entries if e["entity_id"] in stale_ids]
-            if not kept_entries:
-                filepath.unlink()
-                log.info("Deleted empty registry module", filepath=filepath, removed=removed)
-                continue
-
-            imports = {entry["parent_class"] for entry in kept_entries}
-            entries = [
-                cls._build_entry(
-                    entity_id=EntityId(entry["entity_id"]),
-                    attributes=entry["attributes"],
-                    parent_class=entry["parent_class"],
-                    type_as_value=True,
-                )
-                for entry in kept_entries
-            ]
-            cls._write_module(filepath, entries, imports)
-            log.info(
-                "Pruned stale entities from registry module",
-                filepath=filepath,
-                removed=removed,
-            )
+        for domain in sorted({entity_id.domain for entity_id in stale_ids}):
+            with cls._module_lock(domain):
+                cls._prune_module(cls.registry_dir() / f"{domain}.py", stale_ids)
 
         state_manager.delete_cached_entities(*stale_ids)
 
@@ -211,6 +187,48 @@ class RegistryManager:
             registered_count=len(registered_ids),
         )
         return sorted(stale_ids)
+
+    @classmethod
+    def _entity_module_paths(cls) -> list[Path]:
+        return [
+            filepath
+            for filepath in sorted(cls.registry_dir().glob("*.py"))
+            if filepath.name not in cls.non_entity_modules
+        ]
+
+    @classmethod
+    def _module_lock(cls, domain: str) -> Lock | nullcontext:
+        """Serialize read-modify-write cycles on a domain's module across threads and processes"""
+        return cls.redis_client().lock(key=f"registry_module:{domain}", timeout_seconds=30)
+
+    @classmethod
+    def _prune_module(cls, filepath: Path, stale_ids: set[EntityId]) -> None:
+        if not filepath.exists():
+            return
+
+        parsed_entries = cls._parse_module_entries(filepath.read_text())
+        kept_entries = [e for e in parsed_entries if e["entity_id"] not in stale_ids]
+        if len(kept_entries) == len(parsed_entries):
+            return
+
+        removed = [e["entity_id"] for e in parsed_entries if e["entity_id"] in stale_ids]
+        if not kept_entries:
+            filepath.unlink()
+            log.info("Deleted empty registry module", filepath=filepath, removed=removed)
+            return
+
+        imports = {entry["parent_class"] for entry in kept_entries}
+        entries = [
+            cls._build_entry(
+                entity_id=EntityId(entry["entity_id"]),
+                attributes=entry["attributes"],
+                parent_class=entry["parent_class"],
+                type_as_value=True,
+            )
+            for entry in kept_entries
+        ]
+        cls._write_module(filepath, entries, imports)
+        log.info("Pruned stale entities from registry module", filepath=filepath, removed=removed)
 
     @classmethod
     def _parse_module_entries(cls, content: str) -> list[dict[str, Any]]:
@@ -253,7 +271,10 @@ class RegistryManager:
             cls.datetime_import_string,
             *sorted(entries),
         ]
-        module_filepath.write_text("\n".join(lines) + "\n")
+        # Write-then-rename so concurrent readers never observe a truncated module
+        temp_filepath = module_filepath.with_name(f".{module_filepath.name}.{uuid4().hex}.tmp")
+        temp_filepath.write_text("\n".join(lines) + "\n")
+        temp_filepath.replace(module_filepath)
 
     @classmethod
     def _build_import_strings(cls, imports: set[str]) -> list[str]:
