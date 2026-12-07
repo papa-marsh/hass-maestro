@@ -222,7 +222,7 @@ Every module rewrite is a read-modify-write, and upserts arrive concurrently fro
 - **Logging** (`_logging.py`): `LoggerProxy` singleton bound to `log`. Every log line carries a `process_id` context variable for correlating event processing chains across threads. Always use structured key-value arguments, never string interpolation.
 - **Dates** (`_dates.py`): `local_now()`, `resolve_timestamp()`, `format_duration()`, `IntervalSeconds` IntEnum for TTL constants.
 - **Scheduler** (`_scheduler.py`): `JobScheduler` wraps APScheduler for one-shot scheduled jobs. Uses `get_app().scheduler` in production; auto-redirects to `MockJobScheduler` in tests.
-- **Push** (`_push.py`): `Notif` class for iOS push notifications via HA. Supports priorities, actionable buttons, custom sounds, grouping/tagging. Sound/url defaults come from config at call time via the `_UnsetType` sentinel.
+- **Push** (`_push.py`): `Notif` class for iOS push notifications via HA. Supports priorities, actionable buttons, custom sounds, custom icons (`Notif.Image`: MDI sources map to `notification_icon` + colors, anything else to `icon_url`), grouping/tagging. Sound/url defaults come from config at call time via the `_UnsetType` sentinel.
 - **Internal** (`_internal.py`): `load_script_modules`, `import_custom_domains`, `configure_logging`, `test_mode_active`. Not part of the public API.
 
 ### Testing Framework (`testing/`)

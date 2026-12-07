@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 from uuid import uuid4
@@ -10,6 +11,10 @@ from maestro.utils._logging import log
 if TYPE_CHECKING:
     from maestro.domains._person import Person
     from maestro.integrations._home_assistant.types import NotifActionDataT
+
+
+HOME_ASSISTANT_BLUE = "#03A9F4"
+WHITE = "#FFFFFF"
 
 
 class _UnsetType:
@@ -33,6 +38,32 @@ class Notif:
         ACTIVE = auto()
         TIME_SENSITIVE = "time-sensitive"
         CRITICAL = auto()
+
+    @dataclass(frozen=True)
+    class Image:
+        """
+        Use for custom notification images. Supports MDI icon paths by default.
+        The source must be an MDI icon ID, a relative path, or a publicly accessible URL.
+        Valid URL examples:
+            - `mdi:washing-machine`
+            - `/local/icons/foo.png`
+            - `https://github.com/home-assistant/brands/blob/master/core_integrations/_homeassistant/icon.png?raw=true`
+        Colors are hex strings and only apply to MDI icons.
+        ref: https://companion.home-assistant.io/docs/notifications/notifications-basic/#notification-icon
+        """
+
+        source: str
+        icon_color: str = WHITE
+        icon_background_color: str = HOME_ASSISTANT_BLUE
+
+        def payload_data(self) -> dict[str, str]:
+            if not self.source.startswith("mdi:"):
+                return {"icon_url": self.source}
+            return {
+                "notification_icon": self.source,
+                "notification_icon_color": self.icon_color,
+                "color": self.icon_background_color,
+            }
 
     class Action(TypedDict):
         """
@@ -60,6 +91,7 @@ class Notif:
         url: str | _UnsetType = _UNSET,
         actions: list[Action] = [],
         action_data: NotifActionDataT = None,
+        image: Image | None = None,
     ) -> None:
         if isinstance(sound, _UnsetType):
             sound = get_config().default_notif_sound
@@ -80,6 +112,7 @@ class Notif:
                     "sound": "none" if sound is None else sound,
                     "interruption-level": priority,
                 },
+                **(image.payload_data() if image else {}),
             },
         }
 

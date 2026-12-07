@@ -542,7 +542,7 @@ To use a custom class as an entity's registry parent, edit the generated registr
 
 ## Sending Push Notifications
 
-Maestro includes a push notification system for iOS devices via Home Assistant. Supports priorities, actionable buttons, custom sounds, and grouping. Notification routing uses the `notify_action_mappings` constructor parameter to map person entity IDs to HA notify actions (e.g. `{"person.john_doe": "mobile_app_johns_iphone"}`).
+Maestro includes a push notification system for iOS devices via Home Assistant. Supports priorities, actionable buttons, custom sounds, custom icons, and grouping. Notification routing uses the `notify_action_mappings` constructor parameter to map person entity IDs to HA notify actions (e.g. `{"person.john_doe": "mobile_app_johns_iphone"}`).
 
 ### Basic Notification
 
@@ -576,6 +576,24 @@ Notif(
 Notif(
     message="Critical alert",
     priority=Notif.Priority.CRITICAL,
+).send(person.john_doe)
+```
+
+### Notification Icons
+
+`image` gives a notification a custom sender icon, displayed in iOS's communication notification style (requires a `title`, used as the sender name). The source is an [MDI](https://pictogrammers.com/library/mdi/) icon ID, a relative HA path (`/local/...`), or a public URL. Colors are hex strings and apply only to MDI icons; they default to a white icon on Home Assistant blue.
+
+```python
+Notif(
+    message="The cycle has finished",
+    title="Laundry",
+    image=Notif.Image("mdi:washing-machine"),
+).send(person.john_doe)
+
+Notif(
+    message="Front door is open",
+    title="Doors",
+    image=Notif.Image("mdi:door-open", icon_background_color="#E53935"),
 ).send(person.john_doe)
 ```
 
