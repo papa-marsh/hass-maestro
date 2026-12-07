@@ -11,6 +11,8 @@ from redis.lock import Lock
 from maestro._config import get_config
 from maestro.utils._dates import IntervalSeconds, resolve_timestamp
 
+SCAN_BATCH_SIZE = 1000
+
 
 class CachePrefix(StrEnum):
     STATE = "STATE"
@@ -117,7 +119,11 @@ class RedisClient:
         while cursor != 0:
             if cursor is None:
                 cursor = 0
-            result = self.client.scan(cursor=cursor, match=pattern)
+            result = self.client.scan(
+                cursor=cursor,
+                match=pattern,
+                count=SCAN_BATCH_SIZE,
+            )
             if not isinstance(result, tuple):
                 raise TypeError(f"Expected `tuple` but got {type(result).__name__}")
             cursor, new_keys = result
@@ -175,4 +181,9 @@ class RedisClient:
         name = self.build_key(CachePrefix.ENTITY_LOCK, key)
         blocking = not exit_if_owned
 
-        return Lock(redis=self.client, name=name, timeout=timeout_seconds, blocking=blocking)
+        return Lock(
+            redis=self.client,
+            name=name,
+            timeout=timeout_seconds,
+            blocking=blocking,
+        )

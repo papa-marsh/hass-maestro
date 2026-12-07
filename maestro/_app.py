@@ -165,6 +165,5 @@ class MaestroApp(Flask):
         atexit.register(self.websocket_manager.stop)
 
     def _shutdown_handler(self) -> None:
-        self.websocket_manager.set_last_connected()
         with self.app_context():
             MaestroTriggerManager.fire_triggers(MaestroEvent.SHUTDOWN, self)

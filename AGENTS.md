@@ -104,7 +104,7 @@ When adding code that needs config, follow this rule strictly: read `get_config(
 - **Event-driven cache writes**: WebSocket `state_changed` events trigger immediate cache updates via `cache_entity()`, which overwrites all state + attributes and deletes stale attribute keys
 - **Type-preserving serialization**: Redis stores `{value, type}` JSON pairs so `int`, `float`, `bool`, `datetime`, `dict`, `list`, and `str` all round-trip correctly
 - **Distributed locking**: Entity mutation operations (`patch_hass_entity`, `post_hass_entity`) acquire Redis locks to prevent concurrent modifications
-- **Reconnection-aware sync**: If the WebSocket was disconnected for 5 minutes or more, a full REST API state sync runs on reconnect
+- **Sync on connect**: Every WebSocket connection runs `sync_hass_entities()`, which fetches all states over REST and caches each entity that is uncached or whose `last_updated` in HA is later than the cached one. A cached copy that is as recent or newer is left alone, so a write a trigger thread makes after the fetch is never replaced with older data. The sync fires no triggers and never deletes cached entities: `initialize_hass_entity(restore_cached=True)` depends on the cache outliving entities that HA drops on restart
 
 In test mode, `StateManager.__init__()` auto-detects `test_mode_active()` and transparently swaps in `MockHomeAssistantClient` and `MockRedisClient`.
 
@@ -215,7 +215,7 @@ Every module rewrite is a read-modify-write, and upserts arrive concurrently fro
 ### WebSocket System (`integrations/_home_assistant/`)
 
 - **`WebSocketClient`**: Async aiohttp-based client. Connects, authenticates with a long-lived token, subscribes to all HA events, and runs a listener loop that invokes a callback per event.
-- **`WebSocketManager`**: Lifecycle orchestrator running in a daemon thread with its own asyncio event loop. Handles reconnection with linear backoff (2s increments, max 10s), state sync on reconnect, and event routing to handlers.
+- **`WebSocketManager`**: Lifecycle orchestrator running in a daemon thread with its own asyncio event loop. Handles reconnection with linear backoff (2s increments, max 10s), state sync on every connection, and event routing to handlers. Each connection subscribes, then syncs, then listens. The sync blocks the event loop, so events arriving during it are buffered and applied afterward in order, on top of the synced states.
 
 ### Utilities (`utils/`)
 

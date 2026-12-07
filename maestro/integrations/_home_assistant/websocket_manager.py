@@ -1,20 +1,15 @@
 import asyncio
 import contextvars
 import threading
-from datetime import timedelta
 from typing import Any
 
 from maestro._handlers.types import get_event_type
 from maestro.exceptions import WebSocketConnectionError
 from maestro.integrations._home_assistant.types import EventContext, WebSocketEvent
 from maestro.integrations._home_assistant.websocket_client import WebSocketClient
-from maestro.integrations._redis import RedisClient
 from maestro.integrations._state_manager import StateManager
-from maestro.utils._dates import IntervalSeconds, local_now, resolve_timestamp
+from maestro.utils._dates import resolve_timestamp
 from maestro.utils._logging import build_process_id, log, set_process_id
-
-LAST_CONNECTED_KEY = "websocket_last_connected"
-SYNC_THRESHOLD = timedelta(minutes=5)
 
 
 class WebSocketManager:
@@ -25,7 +20,6 @@ class WebSocketManager:
 
     def __init__(self) -> None:
         self.client = WebSocketClient()
-        self.redis = RedisClient()
         self.min_reconnect_delay = 2
         self.max_reconnect_delay = 10
         self.reconnect_delay = self.min_reconnect_delay
@@ -67,19 +61,14 @@ class WebSocketManager:
                 await self.client.connect()
                 self.reconnect_delay = self.min_reconnect_delay
 
-                if self._sync_states_needed():
-                    self._sync_all_states()
-
-                await self.client.subscribe_to_events(self._handle_event)
-
-                self.set_last_connected()
+                await self.client.subscribe_to_events()
+                self._sync_states()
+                await self.client.listen_for_events(self._handle_event)
 
             except WebSocketConnectionError as e:
                 log.error("WebSocket connection error", error=str(e))
-                self.set_last_connected()
             except Exception:
                 log.exception("Unexpected WebSocket error")
-                self.set_last_connected()
 
             try:
                 await self.client.close()
@@ -89,51 +78,20 @@ class WebSocketManager:
             if not self.running:
                 break  # type:ignore[unreachable]
 
-            log.warning("Attempting WebSocket reconnection", delay_seconds=self.reconnect_delay)
+            log.warning(
+                "Attempting WebSocket reconnection",
+                delay_seconds=self.reconnect_delay,
+            )
             await asyncio.sleep(self.reconnect_delay)
-            self.reconnect_delay = min(self.reconnect_delay + 2, self.max_reconnect_delay)
+            self.reconnect_delay = min(
+                self.reconnect_delay + 2,
+                self.max_reconnect_delay,
+            )
 
-    def set_last_connected(self) -> None:
-        """Persist the current time as the last WebSocket connection time"""
+    def _sync_states(self) -> None:
+        """Bring the cache up to date with any state changes missed while disconnected"""
         try:
-            log.info("Setting WebSocket connection time to now")
-            self.redis.set(
-                key=LAST_CONNECTED_KEY,
-                value=local_now().isoformat(),
-                ttl_seconds=IntervalSeconds.THIRTY_DAYS,
-            )
-        except Exception:
-            log.exception("Failed to set last connected time")
-
-    def _sync_states_needed(self) -> bool:
-        """Sync all states only if disconnected longer than threshold"""
-        last_connected = self.redis.get(LAST_CONNECTED_KEY)
-        if last_connected is None:
-            log.info("Last WebSocket connection time unknown - syncing entity states")
-            return True
-
-        last_connected = resolve_timestamp(last_connected)
-
-        disconnect_duration = local_now() - last_connected
-        if disconnect_duration >= SYNC_THRESHOLD:
-            log.info(
-                "WebSocket disconnected for extended period - syncing entity states",
-                disconnect_duration=str(disconnect_duration),
-            )
-            return True
-        else:
-            log.info(
-                "WebSocket reconnected quickly - skipping entity state sync",
-                disconnect_duration=str(disconnect_duration),
-            )
-            return False
-
-    def _sync_all_states(self) -> None:
-        """Fetch all entity states from Home Assistant"""
-        try:
-            state_manager = StateManager()
-            count = state_manager.fetch_all_hass_entities()
-            log.info("State sync completed", entity_count=count)
+            StateManager().sync_hass_entities()
         except Exception:
             log.exception("Failed to sync states")
 

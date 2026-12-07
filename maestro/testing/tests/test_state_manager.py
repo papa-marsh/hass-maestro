@@ -1,9 +1,12 @@
 """
-Tests for StateManager entity initialization and cache retrieval.
-Verifies initialize_hass_entity creation, restore_cached behavior, and fetch_cached_entity reads.
+Tests for StateManager entity initialization, cache retrieval, and state sync.
+Verifies initialize_hass_entity creation, restore_cached behavior, fetch_cached_entity reads,
+and which entities sync_hass_entities overwrites.
 """
 
-from maestro.integrations._home_assistant.types import AttributeId, EntityId
+from datetime import timedelta
+
+from maestro.integrations._home_assistant.types import AttributeId, EntityData, EntityId
 from maestro.testing._maestro_test import MaestroTest
 from maestro.utils._dates import local_now
 
@@ -229,3 +232,66 @@ def test_initialize_hass_entity_restore_merges_attributes(mt: MaestroTest) -> No
     assert entity_data.attributes["cached_attr"] == "cached_value"
     assert entity_data.attributes["new_attr"] == "new_value"
     assert entity_data.attributes["shared_attr"] == "cached_shared"
+
+
+def test_sync_caches_uncached_entity(mt: MaestroTest) -> None:
+    """Test that sync caches an entity that exists in HASS but not in the cache"""
+    entity_id = EntityId("sensor.test_sensor")
+    mt.state_manager.hass_client.set_entity(entity_id, "25", {"unit": "°C"})
+
+    updated_count = mt.state_manager.sync_hass_entities()
+
+    assert updated_count == 1
+    assert mt.state_manager.get_cached_state(entity_id) == "25"
+    assert mt.state_manager.get_cached_state(AttributeId(f"{entity_id}.unit")) == "°C"
+
+
+def test_sync_overwrites_cache_older_than_hass(mt: MaestroTest) -> None:
+    """Test that sync replaces a cached entity that HASS has updated since"""
+    entity_id = EntityId("sensor.test_sensor")
+    now = local_now()
+    mt.set_state(entity_id, "25", {"last_updated": now - timedelta(minutes=5)})
+    mt.state_manager.hass_client.set_entity(entity_id, "30", {"last_updated": now})
+
+    updated_count = mt.state_manager.sync_hass_entities()
+
+    assert updated_count == 1
+    assert mt.state_manager.get_cached_state(entity_id) == "30"
+
+
+def test_sync_skips_entity_unchanged_since_cached(mt: MaestroTest) -> None:
+    """Test that sync leaves an entity alone when HASS hasn't updated it since it was cached"""
+    entity_id = EntityId("sensor.test_sensor")
+    mt.set_state(entity_id, "25", {"last_updated": local_now()})
+
+    updated_count = mt.state_manager.sync_hass_entities()
+
+    assert updated_count == 0
+    assert mt.state_manager.get_cached_state(entity_id) == "25"
+
+
+def test_sync_keeps_cache_newer_than_hass_data(mt: MaestroTest) -> None:
+    """Test that sync doesn't overwrite an entity cached more recently than the synced data"""
+    entity_id = EntityId("sensor.test_sensor")
+    now = local_now()
+    mt.state_manager.hass_client.set_entity(
+        entity_id, "25", {"last_updated": now - timedelta(minutes=5)}
+    )
+    mt.state_manager.cache_entity(EntityData(entity_id, "30", {"last_updated": now}))
+
+    updated_count = mt.state_manager.sync_hass_entities()
+
+    assert updated_count == 0
+    assert mt.state_manager.get_cached_state(entity_id) == "30"
+
+
+def test_sync_keeps_cached_entity_missing_from_hass(mt: MaestroTest) -> None:
+    """Test that sync preserves cached entities that no longer exist in HASS"""
+    entity_id = EntityId("maestro.test_entity")
+    mt.state_manager.cache_entity(EntityData(entity_id, "42", {"last_updated": local_now()}))
+
+    mt.state_manager.sync_hass_entities()
+
+    cached_entity = mt.state_manager.fetch_cached_entity(entity_id)
+    assert cached_entity is not None
+    assert cached_entity.state == "42"

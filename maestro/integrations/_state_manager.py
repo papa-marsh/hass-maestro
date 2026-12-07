@@ -1,6 +1,7 @@
 import json
 from contextlib import suppress
 from dataclasses import asdict
+from datetime import datetime
 
 from maestro._config import get_config
 from maestro.exceptions import AttributeDoesNotExistError, EntityDoesNotExistError
@@ -358,3 +359,41 @@ class StateManager:
         )
 
         return cached_count
+
+    def sync_hass_entities(self) -> int:
+        """
+        Cache every hass entity that is uncached or was updated more recently than its
+        cached copy, respecting the domain ignore list. Returns the count of entities cached.
+        """
+        start_time = local_now()
+        all_entities = self.hass_client.get_all_entities()
+        updated_count = 0
+
+        for entity_data in all_entities:
+            if self._cached_entity_is_current(entity_data):
+                continue
+            self.cache_entity(entity_data)
+            updated_count += 1
+
+        log.info(
+            "State sync completed",
+            entity_count=len(all_entities),
+            updated_count=updated_count,
+            duration_seconds=(local_now() - start_time).total_seconds(),
+        )
+
+        return updated_count
+
+    def _cached_entity_is_current(self, entity_data: EntityData) -> bool:
+        """
+        Whether an entity's cached copy is at least as recent as the provided data.
+        A cached copy newer than the data was written after the data was fetched.
+        """
+        last_updated = entity_data.attributes.get("last_updated")
+        cached_last_updated = self.get_cached_state(
+            AttributeId(f"{entity_data.entity_id}.last_updated")
+        )
+        if not isinstance(last_updated, datetime) or not isinstance(cached_last_updated, datetime):
+            return False
+
+        return cached_last_updated >= last_updated

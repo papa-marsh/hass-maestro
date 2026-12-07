@@ -24,6 +24,7 @@ class WebSocketClient:
         self.websocket: ClientWebSocketResponse | None = None
         self.message_id = 0
         self.authenticated = False
+        self.subscription_id: int | None = None
 
     async def connect(self) -> None:
         """Establish WebSocket connection to Home Assistant"""
@@ -56,10 +57,10 @@ class WebSocketClient:
         else:
             raise WebSocketConnectionError(f"Unexpected auth response: {auth_response.get('type')}")
 
-    async def subscribe_to_events(self, callback: Callable[[dict[str, Any]], None]) -> None:
+    async def subscribe_to_events(self) -> None:
         """
         Subscribe to all Home Assistant events.
-        Calls the callback function for each event received.
+        Events arriving before `listen_for_events` is called are buffered, not dropped.
         """
         if not self.authenticated:
             raise WebSocketConnectionError("Must authenticate before subscribing")
@@ -71,24 +72,21 @@ class WebSocketClient:
         if result.get("id") != subscription_id or not result.get("success"):
             raise WebSocketConnectionError(f"Subscription failed: {result}")
 
+        self.subscription_id = subscription_id
         log.info("Subscribed to all Home Assistant events", subscription_id=subscription_id)
 
-        await self._listen_for_events(subscription_id, callback)
-
-    async def _listen_for_events(
-        self,
-        subscription_id: int,
-        callback: Callable[[dict[str, Any]], None],
-    ) -> None:
-        """Process incoming event messages"""
+    async def listen_for_events(self, callback: Callable[[dict[str, Any]], None]) -> None:
+        """Call the callback function for each subscribed event until the connection ends"""
         if self.websocket is None:
             raise WebSocketConnectionError("WebSocket not connected")
+        if self.subscription_id is None:
+            raise WebSocketConnectionError("Must subscribe before listening")
 
         async for msg in self.websocket:
             if msg.type == WSMsgType.TEXT:
                 data = json.loads(msg.data)
 
-                if data.get("id") == subscription_id and data.get("type") == "event":
+                if data.get("id") == self.subscription_id and data.get("type") == "event":
                     event = data.get("event", {})
                     callback(event)
 
@@ -110,6 +108,7 @@ class WebSocketClient:
             self.session = None
 
         self.authenticated = False
+        self.subscription_id = None
         log.info("WebSocket connection closed")
 
     async def _send_message(self, message: dict[str, Any]) -> None:
