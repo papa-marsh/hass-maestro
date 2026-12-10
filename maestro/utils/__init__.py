@@ -6,7 +6,7 @@ from ._dates import (
     resolve_timestamp,
 )
 from ._logging import log
-from ._push import Notif
+from ._push import Notif, clear_notification
 from ._scheduler import JobScheduler
 
 __all__ = [
@@ -17,5 +17,6 @@ __all__ = [
     resolve_timestamp.__name__,
     "log",
     Notif.__name__,
+    clear_notification.__name__,
     JobScheduler.__name__,
 ]

@@ -651,6 +651,20 @@ Notif(
 )
 ```
 
+### Clearing Notifications
+
+Remove a delivered notification by its tag. `Notif.clear` uses the notification's own tag, which is auto-generated when none is given. iOS may only clear notifications if the companion app was used recently.
+
+```python
+from maestro.utils import Notif, clear_notification
+
+notif = Notif(message="Front door is open", tag="front_door")
+notif.send(person.john_doe)
+notif.clear(person.john_doe)
+
+clear_notification("front_door", person.john_doe, person.jane_doe)
+```
+
 ## Scheduling Jobs
 
 Schedule one-off functions to run at a specific time. Jobs persist across restarts via Redis.

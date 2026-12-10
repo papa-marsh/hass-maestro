@@ -4,8 +4,10 @@ Tests for push notification payload construction.
 
 from typing import Any, cast
 
+from maestro.domains._person import Person
+from maestro.integrations._home_assistant.domain import Domain
 from maestro.testing._maestro_test import MaestroTest
-from maestro.utils._push import Notif
+from maestro.utils._push import Notif, clear_notification
 
 ICON_KEYS = {"icon_url", "notification_icon", "notification_icon_color", "color"}
 
@@ -42,3 +44,29 @@ def test_no_image_omits_icon_fields(mt: MaestroTest) -> None:
     data = _data(Notif(message="Hi"))
 
     assert not ICON_KEYS & data.keys()
+
+
+def test_clear_notification_sends_clear_message_with_tag(mt: MaestroTest) -> None:
+    clear_notification("front_door", Person("person.john"))
+
+    mt.assert_action_called(
+        Domain.NOTIFY,
+        "test_mock_notify_john",
+        message="clear_notification",
+        data={"tag": "front_door"},
+    )
+
+
+def test_notif_clear_uses_generated_tag(mt: MaestroTest) -> None:
+    person = Person("person.john")
+    notif = Notif(message="Hi")
+    notif.send(person)
+    notif.clear(person)
+
+    assert _data(notif)["tag"] == notif.tag
+    mt.assert_action_called(
+        Domain.NOTIFY,
+        "test_mock_notify_john",
+        message="clear_notification",
+        data={"tag": notif.tag},
+    )

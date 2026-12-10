@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 from uuid import uuid4
 
 from maestro._config import get_config
@@ -97,16 +97,15 @@ class Notif:
             sound = get_config().default_notif_sound
         if isinstance(url, _UnsetType):
             url = get_config().default_notif_url
-        if tag and not group:
-            group = tag
-        self.payload = {
+        self.tag = tag or str(uuid4())
+        self.payload: dict[str, Any] = {
             "message": message,
             "title": title,
             "data": {
                 "actions": actions or None,
                 "action_data": action_data,
-                "group": group or str(uuid4()),
-                "tag": tag or str(uuid4()),
+                "group": group or tag or str(uuid4()),
+                "tag": self.tag,
                 "url": url,
                 "push": {
                     "sound": "none" if sound is None else sound,
@@ -117,23 +116,11 @@ class Notif:
         }
 
     def send(self, *targets: Person) -> None:
-        for target in targets:
-            log.info(
-                "Sending notification",
-                title=self.payload["title"],
-                message=self.payload["message"],
-                target=target.id,
-            )
-            if not target.notify_action_name:
-                raise NotifActionMappingError(f"Couldn't map {target.id} to an action. Check .env")
+        _send_payload(self.payload, targets)
 
-            target.state_manager.hass_client.perform_action(
-                domain=Domain.NOTIFY,
-                action=target.notify_action_name,
-                entity_id=None,
-                response_expected=False,
-                **self.payload,
-            )
+    def clear(self, *targets: Person) -> None:
+        """Remove this notification from the targets' devices"""
+        clear_notification(self.tag, *targets)
 
     @classmethod
     def build_action(
@@ -158,3 +145,32 @@ class Notif:
             action["behavior"] = "textInput"
 
         return action
+
+
+def clear_notification(tag: str, *targets: Person) -> None:
+    """
+    Remove the notification with the given tag from the targets' devices.
+    iOS may only clear it if the companion app has been used recently.
+    ref: https://companion.home-assistant.io/docs/notifications/notifications-basic#clearing
+    """
+    _send_payload({"message": "clear_notification", "data": {"tag": tag}}, targets)
+
+
+def _send_payload(payload: dict[str, Any], targets: tuple[Person, ...]) -> None:
+    for target in targets:
+        log.info(
+            "Sending notification",
+            title=payload.get("title"),
+            message=payload["message"],
+            target=target.id,
+        )
+        if not target.notify_action_name:
+            raise NotifActionMappingError(f"Couldn't map {target.id} to an action. Check .env")
+
+        target.state_manager.hass_client.perform_action(
+            domain=Domain.NOTIFY,
+            action=target.notify_action_name,
+            entity_id=None,
+            response_expected=False,
+            **payload,
+        )
