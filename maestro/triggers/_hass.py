@@ -1,11 +1,11 @@
 from collections.abc import Callable
 from enum import StrEnum, auto
 from functools import wraps
-from typing import Any
 
 from maestro.triggers._trigger_manager import TriggerManager
 from maestro.triggers._types import (
     HassParams,
+    TriggerDecorator,
     TriggerRegistryEntry,
     TriggerType,
 )
@@ -31,7 +31,7 @@ class HassTriggerManager(TriggerManager):
         cls.invoke_funcs_threaded(funcs_to_execute, func_params)
 
 
-def hass_trigger(event: HassEvent) -> Callable:
+def hass_trigger(event: HassEvent) -> TriggerDecorator:
     """
     Decorator to register a function to fire upon a Home Assistant service event (eg. startup).
 
@@ -39,9 +39,9 @@ def hass_trigger(event: HassEvent) -> Callable:
         `None`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             return func(*args, **kwargs)
 
         trigger_args = HassParams.TriggerParams(event=event)

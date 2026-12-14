@@ -30,7 +30,7 @@ def mt() -> Generator[MaestroTest]:
     db.init_app(app)
 
     context = MaestroTest()
-    app.scheduler = context.job_scheduler  # type: ignore[attr-defined]
+    app.scheduler = context.job_scheduler  # ty: ignore[missing-attribute]
 
     with app.app_context():
         db.create_all()

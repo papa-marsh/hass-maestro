@@ -4,6 +4,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from enum import IntEnum, StrEnum
+from typing import Any
 
 import redis
 from redis.lock import Lock
@@ -27,7 +28,7 @@ class CachedValue:
     type: str
 
 
-CachedValueT = str | int | float | dict | list | bool | datetime
+CachedValueT = str | int | float | dict[str, Any] | list[Any] | bool | datetime
 
 
 state_encoder_map: dict[type, Callable[[CachedValueT], str]] = {
@@ -172,7 +173,7 @@ class RedisClient:
         key: str,
         timeout_seconds: int = 60,
         exit_if_owned: bool = False,
-    ) -> Lock | nullcontext:
+    ) -> Lock | nullcontext[None]:
         """
         Returns a lock that can be used as a context manager.
         If `exit_if_owned` is set, return immediately if lock is already check out.

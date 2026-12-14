@@ -11,7 +11,7 @@ from maestro.utils._dates import resolve_timestamp
 if TYPE_CHECKING:
     from maestro.domains import Entity
 
-NotifActionDataT = dict | list | str | int | float | bool | None
+NotifActionDataT = dict[str, Any] | list[Any] | str | int | float | bool | None
 
 
 class StateId(str):
@@ -26,7 +26,7 @@ class StateId(str):
 
         return str.__new__(cls, value)
 
-    def __init__(self, _: str):
+    def __init__(self, _: str) -> None:
         super().__init__()
         parts = self.split(".")
 
@@ -92,7 +92,7 @@ class AttributeId(StateId):
 
         return str.__new__(cls, value)
 
-    def __init__(self, value: str):
+    def __init__(self, value: str) -> None:
         super().__init__(value)
         self.entity_id = EntityId(f"{self.domain}.{self.entity}")
 
@@ -154,7 +154,7 @@ class FiredEvent:
 
     time_fired: datetime
     type: str
-    data: dict
+    data: dict[str, Any]
     user_id: str | None
 
 

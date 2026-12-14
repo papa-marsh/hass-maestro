@@ -230,7 +230,7 @@ class ThreadLockingRedisClient(MockRedisClient):
         super().__init__()
         self._locks: defaultdict[str, Lock] = defaultdict(Lock)
 
-    def lock(self, key: str, **_kwargs: object) -> Lock | nullcontext:  # type:ignore[override]
+    def lock(self, key: str, **_kwargs: object) -> Lock:  # ty: ignore[incompatible-method-override]
         return self._locks[key]
 
 

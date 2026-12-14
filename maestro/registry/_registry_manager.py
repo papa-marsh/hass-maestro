@@ -197,7 +197,7 @@ class RegistryManager:
         ]
 
     @classmethod
-    def _module_lock(cls, domain: str) -> Lock | nullcontext:
+    def _module_lock(cls, domain: str) -> Lock | nullcontext[None]:
         """Serialize read-modify-write cycles on a domain's module across threads and processes"""
         return cls.redis_client().lock(key=f"registry_module:{domain}", timeout_seconds=30)
 
@@ -310,7 +310,7 @@ class RegistryManager:
     def _build_entry(
         cls,
         entity_id: EntityId,
-        attributes: dict,
+        attributes: dict[str, Any],
         parent_class: str | None,
         type_as_value: bool,
     ) -> str:

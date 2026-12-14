@@ -76,7 +76,7 @@ class WebSocketManager:
                 log.exception("Error closing WebSocket")
 
             if not self.running:
-                break  # type:ignore[unreachable]
+                break
 
             log.warning(
                 "Attempting WebSocket reconnection",

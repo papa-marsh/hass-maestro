@@ -7,7 +7,12 @@ from maestro._handlers.types import EventTypeName
 from maestro.exceptions import EventTriggerOverrideError
 from maestro.integrations._home_assistant.types import FiredEvent
 from maestro.triggers._trigger_manager import TriggerManager
-from maestro.triggers._types import EventFiredParams, TriggerRegistryEntry, TriggerType
+from maestro.triggers._types import (
+    EventFiredParams,
+    TriggerDecorator,
+    TriggerRegistryEntry,
+    TriggerType,
+)
 
 
 class EventFiredTriggerManager(TriggerManager):
@@ -39,7 +44,7 @@ def event_fired_trigger(
     event_type: str,
     user_id: str | None = None,
     **event_data: Any,
-) -> Callable:
+) -> TriggerDecorator:
     """
     Decorator to register a function as an event fired trigger for the specified entity.
 
@@ -51,9 +56,9 @@ def event_fired_trigger(
         `event: FiredEvent`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             return func(*args, **kwargs)
 
         with suppress(ValueError):

@@ -2,7 +2,7 @@ from calendar import Day, Month
 from collections.abc import Callable
 from datetime import timedelta
 from enum import StrEnum, auto
-from typing import TYPE_CHECKING, Any, TypedDict
+from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
 from maestro.integrations._home_assistant.types import (
     EntityId,
@@ -15,6 +15,15 @@ if TYPE_CHECKING:
     from maestro.triggers._hass import HassEvent
     from maestro.triggers._maestro import MaestroEvent
     from maestro.triggers._sun import SolarEvent
+
+
+TriggerFuncT = Callable[..., Any]
+
+
+class TriggerDecorator(Protocol):
+    """A trigger decorator. The decorated function keeps its own signature."""
+
+    def __call__[**P, R](self, func: Callable[P, R], /) -> Callable[P, R]: ...
 
 
 class TriggerType(StrEnum):
@@ -95,7 +104,7 @@ class HassParams:
 
 
 class TriggerRegistryEntry(TypedDict):
-    func: Callable
+    func: TriggerFuncT
     trigger_args: (
         StateChangeParams.TriggerParams
         | CronParams.TriggerParams
