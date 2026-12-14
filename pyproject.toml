@@ -52,12 +52,7 @@ dev = [
     "pytest>=8,<9",
     "ruff>=0.12,<1",
     "ty>=1.4,<2",
-    "types-cffi>=1.17",
-    "types-flask-sqlalchemy>=2.5",
-    "types-pyopenssl>=24",
     "types-requests>=2.32",
-    "types-setuptools>=80",
-    "types-sqlalchemy>=1.4",
 ]
 
 [tool.hatch.build.targets.wheel]
