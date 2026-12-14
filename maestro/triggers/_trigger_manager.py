@@ -1,19 +1,25 @@
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from collections.abc import Callable
 from inspect import signature
 from threading import Thread
 from typing import Any, ClassVar, final
 
-from apscheduler.triggers.cron import CronTrigger  # type:ignore[import-untyped]
+from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 from flask import Flask
 
 from maestro._config import get_config
-from maestro.triggers._types import TriggerFuncParamsT, TriggerRegistryEntry, TriggerType
-from maestro.utils._internal import test_mode_active
+from maestro.triggers._types import (
+    TriggerFuncParamsT,
+    TriggerFuncT,
+    TriggerRegistryEntry,
+    TriggerType,
+)
+from maestro.utils._internal import callable_name, test_mode_active
 from maestro.utils._logging import get_process_id, log, set_process_id
 
-RegistryT = dict[TriggerType, defaultdict[str, list[TriggerRegistryEntry]]]
+RegistryKeyT = str | CronTrigger | DateTrigger
+RegistryT = dict[TriggerType, defaultdict[RegistryKeyT, list[TriggerRegistryEntry]]]
 
 
 def initialize_trigger_registry() -> RegistryT:
@@ -43,7 +49,7 @@ class TriggerManager(ABC):
     def register_function(
         cls,
         trigger_type: TriggerType,
-        registry_key: str | CronTrigger,
+        registry_key: RegistryKeyT,
         registry_entry: TriggerRegistryEntry,
     ) -> None:
         """Register a function to be called when the specified trigger fires."""
@@ -52,7 +58,7 @@ class TriggerManager(ABC):
             if registry_entry["qual_name"] == existing_entry["qual_name"]:
                 log.info(
                     "Skipping duplicate trigger registration",
-                    function_name=registry_entry["func"].__name__,
+                    function_name=callable_name(registry_entry["func"]),
                     trigger_type=trigger_type,
                     registry_key=registry_key,
                 )
@@ -61,18 +67,18 @@ class TriggerManager(ABC):
         registry_entries.append(registry_entry)
         log.info(
             "Registered trigger function",
-            function_name=registry_entry["func"].__name__,
+            function_name=callable_name(registry_entry["func"]),
             trigger_type=trigger_type,
             registry_key=registry_key,
         )
 
     @staticmethod
     @final
-    def _get_qual_name(func: Callable) -> str:
+    def _get_qual_name(func: TriggerFuncT) -> str:
         """Build the normalized, fully qualified name for a function"""
         module = func.__module__
         normalized_module = module.removeprefix(f"{get_config().scripts_dir.name}.")
-        return f"{normalized_module}.{func.__qualname__}"
+        return f"{normalized_module}.{callable_name(func, qualified=True)}"
 
     @classmethod
     @abstractmethod
@@ -84,13 +90,13 @@ class TriggerManager(ABC):
     @final
     def invoke_funcs_threaded(
         cls,
-        funcs_to_execute: list[Callable],
+        funcs_to_execute: list[TriggerFuncT],
         func_params: TriggerFuncParamsT,
     ) -> None:
         """Execute a list of trigger functions in background threads."""
         from flask import current_app
 
-        app: Flask = current_app._get_current_object()  # type:ignore[attr-defined]
+        app: Flask = current_app._get_current_object()  # ty: ignore[missing-attribute]
 
         if test_mode_active():
             cls.invoke_funcs_sync(funcs_to_execute, func_params, app)
@@ -108,7 +114,7 @@ class TriggerManager(ABC):
             thread.start()
             log.info(
                 "Thread created for triggered script",
-                function_name=func.__name__,
+                function_name=callable_name(func),
                 trigger_type=cls.trigger_type,
                 thread_name=thread.name,
             )
@@ -117,7 +123,7 @@ class TriggerManager(ABC):
     @final
     def invoke_funcs_sync(
         cls,
-        funcs_to_execute: list[Callable],
+        funcs_to_execute: list[TriggerFuncT],
         func_params: TriggerFuncParamsT,
         app: Flask,
     ) -> None:
@@ -128,7 +134,7 @@ class TriggerManager(ABC):
             cls._invoke_func_with_param_handling(func, func_params_dict, app)
             log.info(
                 "Executed triggered script synchronously",
-                function_name=func.__name__,
+                function_name=callable_name(func),
                 trigger_type=cls.trigger_type,
             )
 
@@ -136,7 +142,7 @@ class TriggerManager(ABC):
     @final
     def _invoke_func_with_param_handling(
         cls,
-        func: Callable,
+        func: TriggerFuncT,
         func_params_dict: dict[str, Any],
         app: Flask,
         process_id: str | None = None,
@@ -161,7 +167,7 @@ class TriggerManager(ABC):
                     log.error(
                         "Invalid argument for trigger decorated function",
                         trigger_type=cls.trigger_type,
-                        function_name=func.__name__,
+                        function_name=callable_name(func),
                         arg=signature_param,
                     )
                     continue
@@ -177,5 +183,5 @@ class TriggerManager(ABC):
             log.exception(
                 "Error executing triggered function",
                 module=func.__module__,
-                function=func.__name__,
+                function=callable_name(func),
             )

@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from http import HTTPMethod, HTTPStatus
 from typing import Any, override
 
-from apscheduler.jobstores.base import JobLookupError  # type:ignore[import-untyped]
+from apscheduler.jobstores.base import JobLookupError
 from redis.lock import Lock
 
 from maestro.domains._entity import Entity
@@ -50,7 +50,7 @@ class ActionCall:
         response: dict[str, Any] | None,
         entity_id: str | list[str] | None = None,
         **kwargs: Any,
-    ):
+    ) -> None:
         self.domain = domain
         self.action = action
         self.response = response
@@ -247,11 +247,11 @@ class MockHomeAssistantClient(HomeAssistantClient):
     @override
     def execute_request(
         self,
-        _method: HTTPMethod,
-        _path: str,
-        _body: dict | None = None,
-        _params: dict | None = None,
-    ) -> tuple[dict | list, int]:
+        method: HTTPMethod,
+        path: str,
+        body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | list[Any], int]:
         """Mock HTTP request execution - not typically used directly in tests"""
         return {}, HTTPStatus.OK
 
@@ -328,7 +328,7 @@ class MockRedisClient(RedisClient):
         key: str,
         timeout_seconds: int = 60,
         exit_if_owned: bool = False,
-    ) -> Lock | nullcontext:
+    ) -> Lock | nullcontext[None]:
         """Returns a nullcontext object for mock-friendly simulated lock context"""
         return nullcontext()
 
@@ -344,7 +344,7 @@ class MockJob:
         kwargs: dict[str, Any],
         trigger: str | object | None = None,
         run_date: datetime | None = None,
-    ):
+    ) -> None:
         self.id = job_id
         self.name = name
         self.func = func

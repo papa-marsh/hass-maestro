@@ -35,7 +35,7 @@ class WebSocketClient:
         try:
             self.websocket = await self.session.ws_connect(
                 url=self.ws_url,
-                timeout=ClientWSTimeout(ws_close=10),
+                timeout=ClientWSTimeout(ws_close=10),  # ty: ignore[unknown-argument]
                 heartbeat=10,
             )
         except Exception as e:

@@ -24,7 +24,7 @@ uv sync                    # Install dependencies (hass-maestro resolves from Py
 uv run pytest              # Run all tests
 uv run ruff check .        # Lint
 uv run ruff format .       # Format
-uv run mypy .              # Type check (strict)
+uv run ty check            # Type check
 
 just deploy                # Rebuild and restart the Docker stack
 just logs                  # Tail maestro container logs
@@ -46,8 +46,8 @@ from maestro.integrations import StateChangeEvent, FiredEvent, Domain, EntityId
 from maestro.triggers import state_change_trigger, cron_trigger, event_fired_trigger
 from maestro.utils import Notif, JobScheduler, local_now, log
 
-from registry import light, switch, sensor        # Generated entity instances
-from custom_domains import MyCustomDomain         # Custom domain classes (if any)
+from registry import light, switch, sensor  # Generated entity instances
+from custom_domains import MyCustomDomain  # Custom domain classes (if any)
 ```
 
 ## Automation Patterns

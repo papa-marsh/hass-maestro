@@ -1,13 +1,13 @@
 from collections.abc import Callable
 from enum import StrEnum, auto
 from functools import wraps
-from typing import Any
 
 from flask import Flask
 
 from maestro.triggers._trigger_manager import TriggerManager
 from maestro.triggers._types import (
     MaestroParams,
+    TriggerDecorator,
     TriggerRegistryEntry,
     TriggerType,
 )
@@ -37,7 +37,7 @@ class MaestroTriggerManager(TriggerManager):
             cls.invoke_funcs_threaded(funcs_to_execute, func_params)
 
 
-def maestro_trigger(event: MaestroEvent) -> Callable:
+def maestro_trigger(event: MaestroEvent) -> TriggerDecorator:
     """
     Decorator to register a function to fire upon a Maestro service event (eg. startup).
 
@@ -45,9 +45,9 @@ def maestro_trigger(event: MaestroEvent) -> Callable:
         `None`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             return func(*args, **kwargs)
 
         trigger_args = MaestroParams.TriggerParams(event=event)

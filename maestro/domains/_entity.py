@@ -24,7 +24,7 @@ UNAVAILABLE = "unavailable"
 UNKNOWN = "unknown"
 
 
-class EntityAttribute[T: (str, int, float, dict, list, bool, datetime)]:
+class EntityAttribute[T: (str, int, float, dict[str, Any], list[Any], bool, datetime)]:
     def __init__(self, attribute_type: type[T]) -> None:
         self.attribute_type: type[T] = attribute_type
 

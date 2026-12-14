@@ -26,7 +26,7 @@ class HomeAssistantClient:
         path = "/api/"
         response_data, status = self.execute_request(method=HTTPMethod.GET, path=path)
 
-        return (
+        return bool(
             status == HTTPStatus.OK
             and isinstance(response_data, dict)
             and response_data.get("message") == "API running."
@@ -222,9 +222,9 @@ class HomeAssistantClient:
         self,
         method: HTTPMethod,
         path: str,
-        body: dict | None = None,
-        params: dict | None = None,
-    ) -> tuple[dict | list, int]:
+        body: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | list[Any], int]:
         """Execute an HTTP request to the Home Assistant API"""
         config = get_config()
         url = f"{config.hass_url}{path}"
@@ -265,7 +265,7 @@ class HomeAssistantClient:
         return data, response.status_code
 
     @staticmethod
-    def resolve_entity_response(raw_dict: dict) -> EntityData:
+    def resolve_entity_response(raw_dict: dict[str, Any]) -> EntityData:
         """Convert raw API response data to EntityData object"""
         keys = {
             "entity_id",

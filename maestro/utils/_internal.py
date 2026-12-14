@@ -6,7 +6,7 @@ Not intended to be used by script modules
 import importlib
 import logging
 import sys
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,11 @@ from maestro.utils._logging import log
 
 def test_mode_active() -> bool:
     return "pytest" in sys.modules
+
+
+def callable_name(func: Callable[..., Any], qualified: bool = False) -> str:
+    """Name a callable for logs and identifiers. Not every callable has one (eg. partials)."""
+    return str(getattr(func, "__qualname__" if qualified else "__name__", repr(func)))
 
 
 def add_timezone_timestamp(

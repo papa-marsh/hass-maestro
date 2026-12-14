@@ -3,7 +3,7 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any
 
-from apscheduler.jobstores.base import JobLookupError  # type:ignore[import-untyped]
+from apscheduler.jobstores.base import JobLookupError
 
 from maestro._config import get_config
 from maestro._handlers.types import EventTypeName
@@ -29,6 +29,7 @@ from maestro.triggers._maestro import MaestroEvent, MaestroTriggerManager
 from maestro.triggers._notif_action import NotifActionTriggerManager
 from maestro.triggers._state_change import StateChangeTriggerManager
 from maestro.utils._dates import local_now
+from maestro.utils._internal import callable_name
 
 
 class MaestroTest:
@@ -73,7 +74,9 @@ class MaestroTest:
 
         return self.state_manager.get_entity_state(entity_id)
 
-    def get_attribute(self, entity: Entity | str, attribute: str, expected_type: type) -> Any:
+    def get_attribute(
+        self, entity: Entity | str, attribute: str, expected_type: type[CachedValueT]
+    ) -> Any:
         """Get an attribute value from an entity. Accepts an entity or entity ID string."""
         entity_id = entity.id if isinstance(entity, Entity) else EntityId(entity)
         attribute_id = AttributeId(f"{entity_id}.{attribute}")
@@ -369,9 +372,9 @@ class MaestroTest:
     ) -> None:
         """Assert that a job with the given ID has been scheduled."""
         job = self.job_scheduler.get_job(job_id)
-        job_func_name = f"{job.func.__module__}.{job.func.__name__}"
-        func_name = f"{func.__module__}.{func.__name__}"
         assert job is not None, f"Expected job {job_id} to be scheduled but it wasn't"
+        job_func_name = f"{job.func.__module__}.{callable_name(job.func)}"
+        func_name = f"{func.__module__}.{callable_name(func)}"
         assert job.func == func, f"Expected job to have func {func_name} but got {job_func_name}"
         if run_time is not None:
             assert job.run_date == run_time, f"Expected run time {run_time} but got {job.run_date}"

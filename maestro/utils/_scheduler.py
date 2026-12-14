@@ -1,15 +1,16 @@
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
+from typing import Any, cast
 from uuid import uuid4
 
-from apscheduler.job import Job  # type:ignore[import-untyped]
-from apscheduler.jobstores.base import JobLookupError  # type:ignore[import-untyped]
-from apscheduler.schedulers.background import BackgroundScheduler  # type:ignore[import-untyped]
+from apscheduler.job import Job
+from apscheduler.jobstores.base import JobLookupError
+from apscheduler.schedulers.background import BackgroundScheduler
 
 from maestro.exceptions import SchedulerMisconfiguredError
 from maestro.utils._dates import IntervalSeconds, local_now
-from maestro.utils._internal import test_mode_active
+from maestro.utils._internal import callable_name, test_mode_active
 from maestro.utils._logging import log
 
 
@@ -34,8 +35,8 @@ class JobScheduler:
     def schedule_job(
         self,
         run_time: datetime,
-        func: Callable,
-        func_params: dict | None = None,
+        func: Callable[..., Any],
+        func_params: dict[str, Any] | None = None,
         job_id: str | None = None,
     ) -> str:
         """Schedule a function to run in the future. Returns the job ID"""
@@ -43,7 +44,7 @@ class JobScheduler:
             raise ValueError("Cannot schedule job in the past")
 
         job_id = job_id or str(uuid4())
-        func_name = f"{func.__module__}.{func.__name__}"
+        func_name = f"{func.__module__}.{callable_name(func)}"
 
         self.apscheduler.add_job(
             func=func,
@@ -67,7 +68,7 @@ class JobScheduler:
     def get_job(self, job_id: str) -> Job | None:
         """Get a scheduled job by ID. Returns None if job doesn't exist."""
         try:
-            return self.apscheduler.get_job(job_id)
+            return cast(Job | None, self.apscheduler.get_job(job_id))
         except JobLookupError:
             return None
 

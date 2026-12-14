@@ -1,16 +1,15 @@
 from calendar import Day, Month
 from collections.abc import Callable
 from functools import wraps
-from typing import Any
 from uuid import uuid4
 
-from apscheduler.schedulers.background import BackgroundScheduler  # type:ignore[import-untyped]
-from apscheduler.triggers.cron import CronTrigger  # type:ignore[import-untyped]
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
 
 from maestro._config import get_config
 from maestro.triggers._trigger_manager import TriggerManager
-from maestro.triggers._types import CronParams, TriggerRegistryEntry, TriggerType
-from maestro.utils._internal import test_mode_active
+from maestro.triggers._types import CronParams, TriggerDecorator, TriggerRegistryEntry, TriggerType
+from maestro.utils._internal import callable_name, test_mode_active
 from maestro.utils._logging import build_process_id, log, set_process_id
 
 SCHEDULER_JOB_PREFIX = "cron_trigger_job_"
@@ -46,7 +45,7 @@ def cron_trigger(
     day_of_month: int | list[int] | str | None = None,
     month: int | Month | list[int | Month] | str | None = None,
     day_of_week: int | Day | list[int | Day] | str | None = None,
-) -> Callable:
+) -> TriggerDecorator:
     """
     Decorator to register a function as a time-based trigger for the specified cron pattern.
     For parameter format, see:
@@ -56,9 +55,9 @@ def cron_trigger(
         `None`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             from maestro._app import get_app
 
             if test_mode_active():
@@ -70,7 +69,7 @@ def cron_trigger(
 
             log.info(
                 "Thread created for triggered script",
-                function_name=func.__name__,
+                function_name=callable_name(func),
                 trigger_type=TriggerType.CRON,
             )
 

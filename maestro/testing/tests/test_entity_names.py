@@ -4,6 +4,7 @@ Verifies name lookups, caching, cache invalidation on registry updates, and resp
 """
 
 from http import HTTPMethod, HTTPStatus
+from typing import Any
 
 import pytest
 
@@ -63,7 +64,9 @@ def test_client_parses_template_response(monkeypatch: pytest.MonkeyPatch) -> Non
     """Test that the client maps the rendered template into EntityNames"""
     response = {"entity_name": "West Stall", "device_name": "West Stall Sensor", "area_name": None}
 
-    def fake_request(self: HomeAssistantClient, method: HTTPMethod, path: str, body: dict) -> tuple:
+    def fake_request(
+        self: HomeAssistantClient, method: HTTPMethod, path: str, body: dict[str, Any]
+    ) -> tuple[dict[str, Any], int]:
         return response, HTTPStatus.OK
 
     monkeypatch.setattr(HomeAssistantClient, "execute_request", fake_request)
@@ -77,7 +80,9 @@ def test_client_raises_for_missing_entity(monkeypatch: pytest.MonkeyPatch) -> No
     """Test that a null entity name from Home Assistant means the entity doesn't exist"""
     response = {"entity_name": None, "device_name": None, "area_name": None}
 
-    def fake_request(self: HomeAssistantClient, method: HTTPMethod, path: str, body: dict) -> tuple:
+    def fake_request(
+        self: HomeAssistantClient, method: HTTPMethod, path: str, body: dict[str, Any]
+    ) -> tuple[dict[str, Any], int]:
         return response, HTTPStatus.OK
 
     monkeypatch.setattr(HomeAssistantClient, "execute_request", fake_request)

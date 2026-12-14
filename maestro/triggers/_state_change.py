@@ -1,11 +1,16 @@
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, cast
+from typing import cast
 
 from maestro.domains._entity import Entity
 from maestro.integrations._home_assistant.types import EntityId, StateChangeEvent
 from maestro.triggers._trigger_manager import TriggerManager
-from maestro.triggers._types import StateChangeParams, TriggerRegistryEntry, TriggerType
+from maestro.triggers._types import (
+    StateChangeParams,
+    TriggerDecorator,
+    TriggerRegistryEntry,
+    TriggerType,
+)
 
 
 class StateChangeTriggerManager(TriggerManager):
@@ -37,7 +42,7 @@ def state_change_trigger(
     *entities: Entity | str,
     from_state: str | None = None,
     to_state: str | None = None,
-) -> Callable:
+) -> TriggerDecorator:
     """
     Decorator to register a function as a state change trigger for the specified entity or entities.
 
@@ -45,9 +50,9 @@ def state_change_trigger(
         `state_change: StateChangeEvent`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             return func(*args, **kwargs)
 
         for entity in entities:

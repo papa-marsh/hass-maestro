@@ -2,17 +2,16 @@ from collections.abc import Callable
 from datetime import timedelta
 from enum import StrEnum
 from functools import wraps
-from typing import Any
 
-from apscheduler.schedulers.background import BackgroundScheduler  # type:ignore[import-untyped]
-from apscheduler.triggers.date import DateTrigger  # type:ignore[import-untyped]
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.date import DateTrigger
 
 from maestro._config import get_config
 from maestro.domains._sun import Sun
 from maestro.triggers._trigger_manager import TriggerManager
-from maestro.triggers._types import SunParams, TriggerRegistryEntry, TriggerType
+from maestro.triggers._types import SunParams, TriggerDecorator, TriggerRegistryEntry, TriggerType
 from maestro.utils._dates import local_now
-from maestro.utils._internal import test_mode_active
+from maestro.utils._internal import callable_name, test_mode_active
 from maestro.utils._logging import build_process_id, log, set_process_id
 
 sun = Sun("sun.sun")
@@ -73,7 +72,7 @@ class SunTriggerManager(TriggerManager):
         return DateTrigger(run_date=next_run, timezone=get_config().timezone)
 
 
-def sun_trigger(solar_event: SolarEvent, offset: timedelta = timedelta()) -> Callable:
+def sun_trigger(solar_event: SolarEvent, offset: timedelta = timedelta()) -> TriggerDecorator:
     """
     Decorator to register a function as a sun-based trigger for the specified solar event.
     Requires the Home Assistant sun integration (the `sun.sun` entity).
@@ -86,9 +85,9 @@ def sun_trigger(solar_event: SolarEvent, offset: timedelta = timedelta()) -> Cal
     if not (timedelta(hours=-12) < offset < timedelta(hours=12)):
         raise ValueError("Sun trigger offset length must be 12 hours or less")
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             from maestro._app import get_app
 
             if test_mode_active():
@@ -100,7 +99,7 @@ def sun_trigger(solar_event: SolarEvent, offset: timedelta = timedelta()) -> Cal
 
             log.info(
                 "Thread created for triggered script",
-                function_name=func.__name__,
+                function_name=callable_name(func),
                 trigger_type=TriggerType.SUN,
             )
 

@@ -5,9 +5,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from apscheduler.executors.pool import ThreadPoolExecutor  # type:ignore[import-untyped]
-from apscheduler.jobstores.redis import RedisJobStore  # type:ignore[import-untyped]
-from apscheduler.schedulers.background import BackgroundScheduler  # type:ignore[import-untyped]
+from apscheduler.executors.pool import ThreadPoolExecutor
+from apscheduler.jobstores.redis import RedisJobStore
+from apscheduler.schedulers.background import BackgroundScheduler
 from flask import Flask
 
 from maestro._config import MaestroConfig, get_config, register_config

@@ -41,7 +41,7 @@ The constructor puts the project root on `sys.path`, so `scripts`, `registry`, a
 
 ### The CLI (`_cli/`)
 
-The `hass-maestro` console script (declared in `[project.scripts]`) dispatches argparse subcommands from `_cli/main.py`. The `init` command renders `_cli/templates/*.tmpl` files into the target directory using `string.Template` (`$project_name`, `$timezone`, `$maestro_version` -- the running library version, which the scaffolded pyproject uses as its minimum `hass-maestro` constraint); literal dollar signs in templates must be escaped as `$$`. Templates ship as package data (hatchling includes non-Python package files by default). The templates mirror the reference consumer ([maestro](https://github.com/papa-marsh/maestro)) -- when library changes alter what a consumer project needs (packaging, dependencies, config surface, deployment assumptions), sync the templates in the same change. Because templates embody the consumer-facing API, changes to either should be verified by scaffolding a project and running its full toolchain (`uv run pytest / ruff check / ruff format --check / mypy .`), adding a `[tool.uv.sources]` entry pointed at the local checkout when unreleased library changes are involved. The CLI is exempt from the `T20` no-print rule.
+The `hass-maestro` console script (declared in `[project.scripts]`) dispatches argparse subcommands from `_cli/main.py`. The `init` command renders `_cli/templates/*.tmpl` files into the target directory using `string.Template` (`$project_name`, `$timezone`, `$maestro_version` -- the running library version, which the scaffolded pyproject uses as its minimum `hass-maestro` constraint); literal dollar signs in templates must be escaped as `$$`. Templates ship as package data (hatchling includes non-Python package files by default). The templates mirror the reference consumer ([maestro](https://github.com/papa-marsh/maestro)) -- when library changes alter what a consumer project needs (packaging, dependencies, config surface, deployment assumptions), sync the templates in the same change. Because templates embody the consumer-facing API, changes to either should be verified by scaffolding a project and running its full toolchain (`uv run pytest / ruff check / ruff format --check / ty check`), adding a `[tool.uv.sources]` entry pointed at the local checkout when unreleased library changes are involved. The CLI is exempt from the `T20` no-print rule.
 
 ## Build / Lint / Test Commands
 
@@ -52,7 +52,7 @@ uv run ruff check maestro              # Lint
 uv run ruff check --fix maestro        # Lint and auto-fix
 uv run ruff format maestro             # Format
 
-uv run mypy maestro                    # Type check (strict mode)
+uv run ty check maestro                # Type check
 
 uv run pytest maestro                  # Run all tests
 uv run pytest maestro/testing/tests/test_entity_state.py::test_set_and_get_state
@@ -133,6 +133,8 @@ All trigger decorators follow a three-layer structure:
 2. **`decorator(func)`** -- builds a `TriggerRegistryEntry`, calls `XxxTriggerManager.register_function()`, returns wrapper
 3. **`wrapper(*args)`** -- `@wraps(func)` proxy called at runtime; wrappers that need the app use `get_app()`
 
+Each decorator returns the `TriggerDecorator` protocol (`triggers/_types.py`), so a decorated function keeps its own signature in the consumer's type checker.
+
 #### Optional Parameter Injection
 
 `_invoke_func_with_param_handling()` uses `inspect.signature()` to match the decorated function's parameter names to available runtime params. This allows trigger functions to optionally accept context parameters or take no parameters at all:
@@ -181,7 +183,7 @@ Constants: `ON`, `OFF`, `HOME`, `AWAY`, `UNAVAILABLE`, `UNKNOWN`.
 
 #### EntityAttribute Descriptor (`_entity.py`)
 
-A Python descriptor using PEP 695 generics (`EntityAttribute[T]`) constrained to `str | int | float | dict | list | bool | datetime`. Every attribute access is **live** -- it calls `StateManager.get_attribute_state()` each time (no local caching). Assignment delegates to `Entity.update()`.
+A Python descriptor using PEP 695 generics (`EntityAttribute[T]`) constrained to `str | int | float | dict[str, Any] | list[Any] | bool | datetime`. Every attribute access is **live** -- it calls `StateManager.get_attribute_state()` each time (no local caching). Assignment delegates to `Entity.update()`.
 
 #### Domain Subclasses
 
@@ -259,11 +261,15 @@ from maestro.triggers._types import TriggerFuncParamsT        # 3. local
 from maestro.utils._logging import log
 ```
 
-Use `TYPE_CHECKING` guard to avoid circular imports. Use `# type:ignore[import-untyped]` on untyped third-party imports.
+Use `TYPE_CHECKING` guard to avoid circular imports.
 
 ### Type Annotations
 
-- **Every function must have full type annotations** including return type (enforced by mypy `disallow_untyped_defs`)
+- **Every function must have full type annotations** including return type (enforced by ruff `ANN`)
+- **Type checker**: ty, with the strict rule set in `[tool.ty.rules]`. Warnings fail the check
+- Suppress a finding with `# ty: ignore[rule-name]`. ty does not honor mypy-style `# type: ignore[code]` comments
+- Generic types always take type arguments: `dict[str, Any]`, `list[Any]`, `Callable[..., Any]`, never bare `dict` or `Callable`
+- Read a callable's name through `callable_name()` (`utils/_internal.py`); `Callable` types do not guarantee `__name__`
 - Always annotate `-> None` for void functions
 - Use `X | None` instead of `Optional[X]`
 - Use `collections.abc.Callable` / `collections.abc.Mapping` instead of `typing.Callable` / `typing.Mapping`
@@ -324,7 +330,7 @@ Single `log` instance imported everywhere from `maestro.utils._logging`. Always 
 ```python
 from maestro.utils._logging import log
 
-log.info("Registered trigger", function_name=func.__name__, trigger_type=trigger_type)
+log.info("Registered trigger", function_name=callable_name(func), trigger_type=trigger_type)
 log.exception("Failed to load module", module=module_name)
 ```
 

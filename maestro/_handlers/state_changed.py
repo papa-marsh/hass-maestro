@@ -1,3 +1,5 @@
+from typing import Any
+
 from maestro._config import get_config
 from maestro._handlers.types import EventTypeName
 from maestro.exceptions import MalformedResponseError
@@ -13,7 +15,7 @@ from maestro.utils._dates import resolve_timestamp
 from maestro.utils._logging import log
 
 
-def resolve_entity_state_data(raw_entity_dict: dict) -> EntityData:
+def resolve_entity_state_data(raw_entity_dict: dict[str, Any]) -> EntityData:
     try:
         attributes = raw_entity_dict["attributes"]
         attributes["last_changed"] = resolve_timestamp(raw_entity_dict["last_changed"])
@@ -37,25 +39,25 @@ def handle_state_changed(event: WebSocketEvent) -> None:
         return
 
     entity_id = EntityId(event.data["entity_id"])
-    old_raw_data: dict | None = event.data.get("old_state")
-    new_raw_data: dict | None = event.data.get("new_state")
+    old_raw_data: dict[str, Any] | None = event.data.get("old_state")
+    new_raw_data: dict[str, Any] | None = event.data.get("new_state")
 
     if old_raw_data is None and new_raw_data is None:
         raise MalformedResponseError("State change received with null data for both old and new")
 
-    if old_raw_data is not None:
-        old_data = resolve_entity_state_data(old_raw_data)
-        if new_raw_data is None:
-            state_manager.delete_cached_entities(entity_id)
-            log.info("State deletion cached", entity_id=entity_id, old_state=old_data.state)
-            return
+    old_data = resolve_entity_state_data(old_raw_data) if old_raw_data is not None else None
+    new_data = resolve_entity_state_data(new_raw_data) if new_raw_data is not None else None
 
-    if new_raw_data is not None:
-        new_data = resolve_entity_state_data(new_raw_data)
-        if old_raw_data is None:
+    if old_data is None:
+        if new_data is not None:
             state_manager.cache_entity(new_data)
             log.info("State creation cached", entity_id=entity_id, new_state=new_data.state)
-            return
+        return
+
+    if new_data is None:
+        state_manager.delete_cached_entities(entity_id)
+        log.info("State deletion cached", entity_id=entity_id, old_state=old_data.state)
+        return
 
     log.debug(
         "Processing state change",

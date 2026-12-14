@@ -1,6 +1,6 @@
 from contextlib import suppress
 from contextvars import ContextVar
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from flask import request
@@ -16,7 +16,7 @@ class LoggerProxy:
         return getattr(_get_maestro_logger(), name)
 
 
-log: BoundLogger = LoggerProxy()  # type:ignore[assignment]
+log = cast(BoundLogger, LoggerProxy())
 
 
 def build_process_id(prefix: str) -> str:
@@ -27,8 +27,9 @@ def build_process_id(prefix: str) -> str:
 def get_process_id() -> str | None:
     """Get the current request ID from Flask request or context variable."""
     with suppress(RuntimeError):
-        if hasattr(request, "id"):
-            return request.id  # type:ignore[no-any-return]
+        request_id: str | None = getattr(request, "id", None)
+        if request_id is not None:
+            return request_id
 
     return _process_id_ctx.get()
 
@@ -40,12 +41,13 @@ def set_process_id(process_id: str) -> None:
 
 def _get_maestro_logger() -> BoundLogger:
     try:
-        if hasattr(request, "logger"):
-            return request.logger  # type:ignore[no-any-return]
-
-        request.id = build_process_id("webhook")  # type:ignore[attr-defined]
-        request.logger = get_logger().bind(process_id=request.id)  # type:ignore[attr-defined]
-        return request.logger  # type:ignore[attr-defined, no-any-return]
+        logger: BoundLogger | None = getattr(request, "logger", None)
+        if logger is None:
+            request_id = build_process_id("webhook")
+            logger = get_logger().bind(process_id=request_id)
+            request.id = request_id  # ty: ignore[missing-attribute]
+            request.logger = logger  # ty: ignore[missing-attribute]
+        return logger
 
     except RuntimeError:
         process_id = _process_id_ctx.get()

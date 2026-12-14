@@ -491,11 +491,11 @@ class TeslaHVAC(Climate):
         CAMP = auto()
 
     @override
-    def set_hvac_mode(self, mode: HVACMode) -> None:  # type:ignore[override]
+    def set_hvac_mode(self, mode: HVACMode) -> None:  # ty: ignore[incompatible-method-override]
         self.perform_action("set_hvac_mode", hvac_mode=mode)
 
     @override
-    def set_preset_mode(self, mode: PresetMode) -> None:  # type:ignore[override]
+    def set_preset_mode(self, mode: PresetMode) -> None:  # ty: ignore[incompatible-method-override]
         self.perform_action("set_preset_mode", preset_mode=mode)
 ```
 
@@ -822,7 +822,7 @@ from typing import ClassVar
 from maestro import db
 
 
-class MyModel(db.Model):  # type:ignore[name-defined]
+class MyModel(db.Model):
     __tablename__ = "my_table"
     __table_args__: ClassVar = {"extend_existing": True}
 
@@ -868,7 +868,7 @@ from typing import ClassVar
 from maestro import db
 
 
-class SnoozeHistory(db.Model):  # type:ignore[name-defined]
+class SnoozeHistory(db.Model):
     __tablename__ = "snooze_history"
     __table_args__: ClassVar = {"extend_existing": True}
 

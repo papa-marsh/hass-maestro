@@ -1,10 +1,15 @@
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, cast
+from typing import cast
 
 from maestro.integrations._home_assistant.types import NotifActionEvent
 from maestro.triggers._trigger_manager import TriggerManager
-from maestro.triggers._types import NotifActionParams, TriggerRegistryEntry, TriggerType
+from maestro.triggers._types import (
+    NotifActionParams,
+    TriggerDecorator,
+    TriggerRegistryEntry,
+    TriggerType,
+)
 
 
 class NotifActionTriggerManager(TriggerManager):
@@ -32,7 +37,7 @@ class NotifActionTriggerManager(TriggerManager):
 def notif_action_trigger(
     action: str,
     device_id: str | None = None,
-) -> Callable:
+) -> TriggerDecorator:
     """
     Decorator to register a function as a notification action trigger for the specified entity.
 
@@ -40,9 +45,9 @@ def notif_action_trigger(
         `notif_action: NotifActionEvent`
     """
 
-    def decorator(func: Callable) -> Callable:
+    def decorator[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         @wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             return func(*args, **kwargs)
 
         trigger_args = NotifActionParams.TriggerParams(action=action, device_id=device_id)

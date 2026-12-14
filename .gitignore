@@ -31,7 +31,6 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
-.mypy_cache
 .pytest_cache
 
 # Flask

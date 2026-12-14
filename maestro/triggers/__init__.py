@@ -5,6 +5,7 @@ from ._maestro import MaestroEvent, maestro_trigger
 from ._notif_action import notif_action_trigger
 from ._state_change import state_change_trigger
 from ._sun import SolarEvent, sun_trigger
+from ._types import TriggerDecorator
 
 __all__ = [
     cron_trigger.__name__,
@@ -17,4 +18,5 @@ __all__ = [
     state_change_trigger.__name__,
     SolarEvent.__name__,
     sun_trigger.__name__,
+    TriggerDecorator.__name__,
 ]
