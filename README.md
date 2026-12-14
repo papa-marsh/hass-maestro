@@ -822,7 +822,7 @@ from typing import ClassVar
 from maestro import db
 
 
-class MyModel(db.Model):
+class MyModel(db.Model):  # ty: ignore[unsupported-base]
     __tablename__ = "my_table"
     __table_args__: ClassVar = {"extend_existing": True}
 
@@ -868,7 +868,7 @@ from typing import ClassVar
 from maestro import db
 
 
-class SnoozeHistory(db.Model):
+class SnoozeHistory(db.Model):  # ty: ignore[unsupported-base]
     __tablename__ = "snooze_history"
     __table_args__: ClassVar = {"extend_existing": True}
 
